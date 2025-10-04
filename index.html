@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Store — Digital Wardrobe (Simulación NFT)</title>
+<meta name="description" content="Tienda estilo minimal: prendas digitales (NFT-like) — VIP, avatars y descuentos. Simulación local." />
+<style>
+  /* ---- Paleta y estilo general (inspirado en tiendas minimalistas) ---- */
+  :root{
+    --bg:#fafafa;
+    --card:#ffffff;
+    --muted:#6b7280;
+    --accent:#0f172a;
+    --brand:#111827;
+    --primary:#000000;
+    --glass: rgba(0,0,0,0.06);
+    --success:#059669;
+    --danger:#dc2626;
+    --shadow: 0 6px 18px rgba(11,15,20,0.06);
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,#fff,#f6f7f8);color:var(--brand)}
+  header{display:flex;align-items:center;gap:16px;padding:20px 28px;border-bottom:1px solid #eee;background:linear-gradient(90deg,#fff,#fbfbfb)}
+  .brand{font-weight:700;letter-spacing:.6px}
+  .subtitle{color:var(--muted);font-size:13px}
+  .wrap{max-width:1100px;margin:28px auto;padding:0 20px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+  .card{background:var(--card);border-radius:12px;padding:16px;border:1px solid #eee;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px}
+  .imgwrap{height:320px;background:var(--glass);border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .imgwrap img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+  h2{margin:0;font-size:18px}
+  .meta{color:var(--muted);font-size:13px}
+  .row{display:flex;gap:8px;align-items:center}
+  .badge{display:inline-block;background:#111827;color:#fff;padding:6px 8px;border-radius:8px;font-size:12px}
+  .pill{font-size:12px;padding:6px 8px;background:#f3f4f6;border-radius:8px;color:var(--muted)}
+  .price{font-weight:700;font-size:18px}
+  button{cursor:pointer;border:0;background:var(--primary);color:#fff;padding:10px 12px;border-radius:10px;font-weight:600}
+  button.ghost{background:#fff;color:var(--primary);border:1px solid #e5e7eb}
+  .actions{display:flex;gap:8px}
+  small{color:var(--muted)}
+  footer{padding:22px 28px;text-align:center;color:var(--muted);font-size:13px;margin-top:34px}
+  /* Modal */
+  .modal{position:fixed;inset:0;background:rgba(11,15,20,0.35);display:none;align-items:center;justify-content:center;padding:20px;z-index:80}
+  .modal.open{display:flex}
+  .modal .panel{width:100%;max-width:760px;background:#fff;border-radius:12px;padding:18px;box-shadow:0 10px 30px rgba(2,6,23,0.2)}
+  .grid-2{display:grid;grid-template-columns:1fr 320px;gap:12px}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+  input[type="text"],input[type="number"],select{width:100%;padding:10px;border-radius:8px;border:1px solid #e6e7eb}
+  .muted{color:var(--muted)}
+  .center{display:flex;align-items:center;justify-content:center}
+  .info-row{display:flex;justify-content:space-between;gap:12px}
+  .success{color:var(--success);font-weight:600}
+  .danger{color:var(--danger);font-weight:600}
+  /* Responsive */
+  @media (max-width:800px){
+    .grid-2{grid-template-columns:1fr}
+    .imgwrap{height:260px}
+  }
+  /* accessibility focus */
+  button:focus, input:focus, select:focus {outline:3px solid rgba(0,0,0,0.06); outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="brand">Digital Wardrobe</div>
+    <div class="subtitle">Colección limitada — prendas digitales (simulación)</div>
+  </div>
+  <div style="margin-left:auto" aria-hidden="true">
+    <!-- Estado wallet simulado -->
+    <div id="walletMini" class="pill">Wallet: <strong id="walletBal">--</strong> UCredits</div>
+  </div>
+</header>
+
+<main class="wrap" role="main">
+  <section aria-labelledby="catalogTitle">
+    <h1 id="catalogTitle" style="font-size:22px;margin-bottom:12px">Colección — Edición Minimal</h1>
+    <p class="muted" style="margin-top:0;margin-bottom:18px">Prendas digitales disponibles como NFTs de producto. Compra simulada, acceso VIP y objetos para avatar.</p>
+
+    <div class="grid" id="catalog"></div>
+  </section>
+
+  <section style="margin-top:22px">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div>
+          <strong>Tu historial (simulado)</strong><div class="muted" style="font-size:12px">Todos los items quedan en tu navegador (localStorage) y puedes descargar comprobantes.</div>
+        </div>
+        <div class="actions">
+          <button class="ghost" onclick="downloadAll()">Exportar comprados</button>
+          <button class="ghost" onclick="resetStore()">Reset local</button>
+        </div>
+      </div>
+      <div id="history" style="margin-top:12px"></div>
+    </div>
+  </section>
+</main>
+
+<!-- Modal de producto -->
+<div id="modal" class="modal" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="panel" role="document">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <strong id="modalTitle">Producto</strong>
+      <button class="ghost" onclick="closeModal()" aria-label="Cerrar">Cerrar ✕</button>
+    </div>
+    <div class="grid-2" style="margin-top:12px">
+      <div>
+        <div class="imgwrap" id="modalImgWrap"><img alt="" id="modalImg" src="" /></div>
+        <p class="muted" style="margin-top:10px" id="modalDesc"></p>
+      </div>
+      <aside>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div class="info-row"><div class="price" id="modalPrice">---</div><div class="badge" id="modalBadge">Edición</div></div>
+          <div>
+            <label for="variantSel">Formato</label>
+            <select id="variantSel" aria-label="Formato del item">
+              <option value="avatar">Prenda para avatar</option>
+              <option value="voucher">Descuento / Voucher</option>
+              <option value="vip">Acceso VIP</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="qty">Cantidad (simulada)</label>
+            <input id="qty" type="number" min="1" value="1" />
+          </div>
+
+          <div>
+            <label for="code">Código descuento (opcional)</label>
+            <input id="code" type="text" placeholder="VIP10 / EARLY5" />
+            <small class="muted">Prueba: <strong>VIP10</strong> (10%) o <strong>EARLY5</strong> (5%)</small>
+          </div>
+
+          <div class="center" style="margin-top:6px">
+            <button onclick="buyNow()" id="buyBtn">Comprar / Mint</button>
+            <button class="ghost" onclick="previewMetadata()">Ver metadatos</button>
+          </div>
+
+          <div id="modalMsg" style="margin-top:10px"></div>
+
+          <hr />
+
+          <div class="muted" style="font-size:13px">Comprobante (hash):</div>
+          <div class="pill mono" id="modalHash" style="margin-top:6px;overflow-wrap:anywhere">—</div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <small>Simulación local — no es una tienda real. Para uso demostrativo únicamente.</small>
+</footer>
+
+<script>
+/* =========================
+   Datos de productos (puedes cambiar imágenes y precios)
+   ========================= */
+const PRODUCTS = [
+  {
+    id: "P1",
+    title: "Crop top negra — edición minimal",
+    desc: "Crop top manga larga, logo discreto en pecho. Ítem digital para avatar y certificado VIP opcional.",
+    price: 35,               // UCredits (simulados)
+    image: "product1.jpg",   // Reemplaza por tus imágenes en la misma carpeta
+    tags: ["avatar","vip"]
+  },
+  {
+    id: "P2",
+    title: "Body blanco — edición básica",
+    desc: "Body blanco ajustado para avatares. Disponible con voucher de descuento.",
+    price: 28,
+    image: "product2.jpg",
+    tags: ["avatar","discount"]
+  },
+  {
+    id: "P3",
+    title: "Camiseta negra oversized",
+    desc: "Camiseta unisex, logo en pecho. Tokenizable como artículo digital y voucher para eventos.",
+    price: 30,
+    image: "product3.jpg",
+    tags: ["avatar","vip","discount"]
+  },
+  {
+    id: "P4",
+    title: "Jeans negros con costuras",
+    desc: "Pantalón recto con costura contrastante. Versión digital para avatar y descuento en tienda.",
+    price: 45,
+    image: "product4.jpg",
+    tags: ["avatar"]
+  }
+];
+
+/* -------------------------
+   Estado simple en localStorage
+   ------------------------- */
+const STORAGE_KEY = "dw_store_state_v1";
+let state = {
+  wallet: { balance: 200 },  // saldo inicial de UCredits simulado
+  purchases: []              // lista de items comprados
+};
+
+/* -------------------------
+   Utilidades: UUID v4 y SHA-256 (hex)
+   ------------------------- */
+function uuidv4(){
+  // Crypto RNG
+  const arr = new Uint8Array(16);
+  crypto.getRandomValues(arr);
+  // set bits for version and `clock_seq_hi_and_reserved`
+  arr[6] = (arr[6] & 0x0f) | 0x40;
+  arr[8] = (arr[8] & 0x3f) | 0x80;
+  const hex = Array.from(arr).map(b => b.toString(16).padStart(2,"0")).join("");
+  return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+}
+
+async function sha256Hex(str){
+  const data = new TextEncoder().encode(str);
+  const buf = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,"0")).join("");
+}
+
+/* -------------------------
+   Persistencia
+   ------------------------- */
+function loadState(){
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if(raw){
+    try{ state = JSON.parse(raw); }catch(e){ console.warn("state parse error",e); }
+  } else {
+    saveState();
+  }
+  document.getElementById("walletBal").textContent = state.wallet.balance;
+}
+function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); document.getElementById("walletBal").textContent = state.wallet.balance; }
+
+/* -------------------------
+   Render catálogo
+   ------------------------- */
+function renderCatalog(){
+  const cont = document.getElementById("catalog");
+  cont.innerHTML = PRODUCTS.map(p=>{
+    // la imagen debe estar en la misma carpeta (product1.jpg...) o puedes poner URL absoluta
+    const tags = (p.tags||[]).map(t=>`<span class="pill" style="margin-right:6px">${t.toUpperCase()}</span>`).join("");
+    return `
+      <article class="card" role="article" aria-labelledby="t-${p.id}">
+        <div class="imgwrap" aria-hidden="true">
+          <img src="${p.image}" alt="${p.title}" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'600\\' height=\\'400\\'><rect width=\\'100%\\' height=\\'100%\\' fill=\\'%23f3f4f6\\'/><text x=\\'50%\\' y=\\'50%\\' dominant-baseline=\\'middle\\' text-anchor=\\'middle\\' fill=\\'%2373747a\\' font-size=\\'16\\'>Reemplaza ${p.image}</text></svg>'">
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <h2 id="t-${p.id}">${p.title}</h2>
+            <div class="meta">${p.desc}</div>
+          </div>
+          <div style="text-align:right">
+            <div class="price">${p.price} UCredits</div>
+            <div style="margin-top:8px">${tags}</div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
+          <div class="muted">Stock: ∞ (digital)</div>
+          <div>
+            <button onclick="openModal('${p.id}')">Ver / Comprar</button>
+            <button class="ghost" onclick="quickMint('${p.id}')">Quick mint</button>
+          </div>
+        </div>
+      </article>
+    `;
+  }).join("");
+}
+
+/* -------------------------
+   Modal y mua lógica
+   ------------------------- */
+let currentProduct = null;
+async function openModal(pid){
+  const p = PRODUCTS.find(x=>x.id===pid);
+  if(!p) return;
+  currentProduct = p;
+  document.getElementById("modalTitle").textContent = p.title;
+  document.getElementById("modalImg").src = p.image;
+  document.getElementById("modalImg").alt = p.title;
+  document.getElementById("modalDesc").textContent = p.desc;
+  document.getElementById("modalPrice").textContent = `${p.price} UCredits`;
+  document.getElementById("modalBadge").textContent = p.tags.join(" · ").toUpperCase() || "EDICIÓN";
+  document.getElementById("modalHash").textContent = "—";
+  document.getElementById("modalMsg").innerHTML = "";
+  document.getElementById("code").value = "";
+  document.getElementById("qty").value = 1;
+  document.getElementById("modal").classList.add("open");
+  document.getElementById("modal").setAttribute("aria-hidden","false");
+}
+
+function closeModal(){
+  document.getElementById("modal").classList.remove("open");
+  document.getElementById("modal").setAttribute("aria-hidden","true");
+}
+
+/* -------------------------
+   Códigos descuento (simulados)
+   ------------------------- */
+const CODES = {
+  "VIP10": 10,
+  "EARLY5": 5,
+  "FRIEND20": 20
+};
+
+function applyDiscount(price, code){
+  if(!code) return {price, applied:false, pct:0};
+  const pct = CODES[code.toUpperCase()]||0;
+  if(pct<=0) return {price, applied:false, pct:0};
+  const newPrice = Math.max(1, Math.round((price * (100 - pct)))); // price in whole units (UCredits)
+  return {price:newPrice, applied:true, pct};
+}
+
+/* -------------------------
+   Compra / Mint simulada
+   ------------------------- */
+async function buyNow(){
+  if(!currentProduct) return;
+  const qty = Math.max(1, parseInt(document.getElementById("qty").value || "1", 10));
+  const variant = document.getElementById("variantSel").value; // avatar/voucher/vip
+  const code = document.getElementById("code").value.trim();
+
+  // Price calculation simple: base * qty
+  const base = currentProduct.price * qty;
+  const disc = applyDiscount(base, code);
+  const priceToPay = disc.price;
+
+  // check wallet
+  if(state.wallet.balance < priceToPay){
+    document.getElementById("modalMsg").innerHTML = `<div class="danger">Saldo insuficiente. Tienes ${state.wallet.balance} UCredits.</div>`;
+    return;
+  }
+
+  // build metadata for token
+  const tokenId = "NFT-" + uuidv4().split("-")[0].toUpperCase();
+  const meta = {
+    tokenId,
+    productId: currentProduct.id,
+    title: currentProduct.title,
+    variant,
+    quantity: qty,
+    pricePaid: priceToPay,
+    discountCode: disc.applied ? code.toUpperCase() : null,
+    discountPct: disc.pct || 0,
+    issuedAt: new Date().toISOString(),
+    metaSource: "Digital Wardrobe — Simulación local"
+  };
+
+  // create a fingerprint (hash) of metadata
+  const metaStr = JSON.stringify(meta);
+  const fingerprint = await sha256Hex(metaStr);
+
+  // update state: debit wallet, store purchase record
+  state.wallet.balance -= priceToPay;
+  const purchase = { ...meta, fingerprint };
+  state.purchases.push(purchase);
+  saveState();
+
+  // show result and allow download
+  document.getElementById("modalMsg").innerHTML = `<div class="success">Compra simulada OK — token ${tokenId}</div>`;
+  document.getElementById("modalHash").textContent = fingerprint;
+  renderHistory();
+}
+
+async function quickMint(pid){
+  // versión rápida: mint con defaults (avatar, qty=1)
+  const p = PRODUCTS.find(x=>x.id===pid);
+  if(!p) return;
+  currentProduct = p;
+  document.getElementById("variantSel").value = "avatar";
+  document.getElementById("qty").value = 1;
+  document.getElementById("code").value = "";
+  // Intentar pagar automáticamente
+  openModal(pid);
+  // pre-fill and click buy
+  setTimeout(()=> buyNow(), 400);
+}
+
+/* -------------------------
+   Historial y descargas
+   ------------------------- */
+function renderHistory(){
+  const container = document.getElementById("history");
+  if(state.purchases.length===0){
+    container.innerHTML = `<p class="muted">Aún no has comprado items. Usa "Comprar / Mint" en un producto.</p>`;
+    return;
+  }
+  container.innerHTML = state.purchases.slice().reverse().map(p=>{
+    const dt = new Date(p.issuedAt).toLocaleString();
+    return `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px dashed #f1f1f1">
+        <div>
+          <div style="font-weight:600">${p.title} <small class="muted">x${p.quantity}</small></div>
+          <div class="muted" style="font-size:13px">${p.variant.toUpperCase()} • ${dt}</div>
+          <div class="muted" style="font-size:12px">Token: <span class="mono">${p.tokenId}</span></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end">
+          <div class="price">${p.pricePaid} UCredits</div>
+          <div style="display:flex;gap:6px">
+            <button class="ghost" onclick='downloadReceipt("${p.tokenId}")'>Comprobante</button>
+            <button class="ghost" onclick='downloadMetadata("${p.tokenId}")'>Metadata</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+/* Descargar recibo simple (TXT o JSON) */
+function downloadFile(name, content, mime="application/json"){
+  const blob = new Blob([content], {type: mime});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function downloadMetadata(tokenId){
+  const p = state.purchases.find(x=>x.tokenId===tokenId);
+  if(!p) return alert("No encontrado");
+  downloadFile(`${tokenId}_metadata.json`, JSON.stringify(p, null, 2), "application/json");
+}
+
+function downloadReceipt(tokenId){
+  const p = state.purchases.find(x=>x.tokenId===tokenId);
+  if(!p) return alert("No encontrado");
+  const text = `Comprobante — ${p.tokenId}\nProducto: ${p.title}\nCantidad: ${p.quantity}\nPrecio pagado: ${p.pricePaid} UCredits\nFecha: ${p.issuedAt}\nFingerprint: ${p.fingerprint}\n\n(Documento simulado - no es válido para pagos reales)`;
+  downloadFile(`${tokenId}_receipt.txt`, text, "text/plain");
+}
+
+function downloadAll(){
+  if(state.purchases.length===0) return alert("No hay compras para exportar");
+  downloadFile(`purchases_${new Date().toISOString().slice(0,19)}.json`, JSON.stringify(state.purchases, null, 2));
+}
+
+/* -------------------------
+   Utils demo: reset store
+   ------------------------- */
+function resetStore(){
+  if(!confirm("Resetear almacenamiento local — esto borrará wallet y compras. ¿Continuar?")) return;
+  localStorage.removeItem(STORAGE_KEY);
+  state = { wallet: { balance:200 }, purchases: [] };
+  saveState();
+  renderHistory();
+}
+
+/* -------------------------
+   Init
+   ------------------------- */
+function init(){
+  loadState();
+  renderCatalog();
+  renderHistory();
+}
+init();
+
+/* -------------------------
+   Modal helpers / accessibility
+   ------------------------- */
+window.addEventListener("keydown", (e)=>{
+  if(e.key==="Escape") closeModal();
+});
+document.getElementById("modal").addEventListener("click", (e)=>{
+  if(e.target.id==="modal") closeModal();
+});
+
+/* -------------------------
+   Helpers para demo (descarga metadatos desde modal)
+   ------------------------- */
+async function previewMetadata(){
+  if(!currentProduct) return;
+  const meta = {
+    sample: true,
+    product: currentProduct,
+    previewAt: new Date().toISOString()
+  };
+  // mostrar ventana emergente con JSON
+  const w = window.open("", "_blank", "noopener,noreferrer");
+  w.document.write("<pre style='font-family:monospace;padding:16px;'>"+JSON.stringify(meta,null,2)+"</pre>");
+  w.document.title = "Preview metadata";
+}
+
+/* -------------------------
+   Export a "clean" state for integration or debugging
+   ------------------------- */
+function exportState(){
+  downloadFile("dw_store_state.json", JSON.stringify(state, null, 2));
+}
+
+/* -------------------------
+   For debug: expose to window
+   ------------------------- */
+window._DW = {
+  state, PRODUCTS, saveState, exportState, downloadAll, resetStore
+};
+</script>
+</body>
+</html>
